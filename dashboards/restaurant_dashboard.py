@@ -4,6 +4,11 @@ import duckdb
 import pandas as pd
 import plotly.express as px
 from datetime import date
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR))
 
 # ==========================================================
 # 1. PAGE CONFIGURATION
@@ -26,7 +31,9 @@ st.caption("Your advertising performance at a glance")
 def get_connection():
     return duckdb.connect("tomato_ads.duckdb", read_only=True)
 
+from scripts.prepare_deployment import prepare_database
 
+prepare_database()
 con = get_connection()
 
 
