@@ -1,0 +1,5 @@
+version_group,attempts,failures,failure_rate_percent,failed_basket_value_inr
+Android 7.4.0,1374,618.0,44.98,355402.0
+iOS,1011,17.0,1.68,7691.0
+Other Android versions,844,11.0,1.3,4589.0
+Web,256,2.0,0.78,951.0

@@ -1,0 +1,37 @@
+                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:                    gmv   R-squared:                       0.912
+Model:                            OLS   Adj. R-squared:                  0.898
+Method:                 Least Squares   F-statistic:                     16.96
+Date:                Mon, 21 Dec 2026   Prob (F-statistic):            0.00133
+Time:                        16:02:41   Log-Likelihood:                -858.89
+No. Observations:                  72   AIC:                             1740.
+Df Residuals:                      61   BIC:                             1765.
+Df Model:                          10                                         
+Covariance Type:              cluster                                         
+================================================================================================
+                                   coef    std err          z      P>|z|      [0.025      0.975]
+------------------------------------------------------------------------------------------------
+Intercept                     1.815e+06   1.03e+04    176.464      0.000     1.8e+06    1.84e+06
+C(city)[T.Bengaluru]          3.648e+04   2659.923     13.715      0.000    3.13e+04    4.17e+04
+C(city)[T.Chennai]            3.219e+04   2659.923     12.102      0.000     2.7e+04    3.74e+04
+C(city)[T.Delhi]             -6.744e+04   2.15e-09  -3.13e+13      0.000   -6.74e+04   -6.74e+04
+C(city)[T.Hyderabad]         -1.423e+05   2659.923    -53.513      0.000   -1.48e+05   -1.37e+05
+C(city)[T.Jaipur]             1.787e+05   1.95e-09   9.18e+13      0.000    1.79e+05    1.79e+05
+C(city)[T.Kolkata]           -1.346e+05   1.77e-09  -7.62e+13      0.000   -1.35e+05   -1.35e+05
+C(city)[T.Mumbai]            -2.486e+05   2.58e-09  -9.64e+13      0.000   -2.49e+05   -2.49e+05
+C(city)[T.Pune]                3.47e+04   2659.923     13.044      0.000    2.95e+04    3.99e+04
+early_treated                -3.897e+04   1.06e+04     -3.663      0.000   -5.98e+04   -1.81e+04
+reporting_week                 543.0714   2286.171      0.238      0.812   -3937.741    5023.884
+early_treated:reporting_week  2780.6220   2955.470      0.941      0.347   -3011.994    8573.238
+==============================================================================
+Omnibus:                        1.950   Durbin-Watson:                   1.955
+Prob(Omnibus):                  0.377   Jarque-Bera (JB):                1.258
+Skew:                          -0.182   Prob(JB):                        0.533
+Kurtosis:                       3.535   Cond. No.                     3.58e+16
+==============================================================================
+
+Notes:
+[1] Standard Errors are robust to cluster correlation (CRV1)
+[2] The smallest eigenvalue is 1.84e-30. This might indicate that there are
+strong multicollinearity problems or that the design matrix is singular.

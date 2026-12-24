@@ -1,0 +1,3 @@
+week,sessions,order_attempts,delivered_orders,cancelled_orders,payment_failed_orders,gmv,session_to_delivery_percent,aov
+20,19664.0,3523,3344,126,53,1830667.0,17.0057,547.45
+21,19382.0,3485,2704,133,648,1448970.0,13.9511,535.86

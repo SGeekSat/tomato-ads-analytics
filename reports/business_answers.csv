@@ -1,0 +1,451 @@
+question,sql,result
+Q1 Total GMV,"
+SELECT ROUND(SUM(gmv_net_inr), 2) AS total_gmv_inr
+FROM fact_orders
+WHERE status = 'delivered';
+","[{""total_gmv_inr"":425555587.0}]"
+Q2 Restaurants using Boost,"
+SELECT
+    COUNT(DISTINCT restaurant_id) AS restaurants_using_boost,
+    COUNT(*) AS campaign_count
+FROM dim_campaign;
+","[{""restaurants_using_boost"":411,""campaign_count"":411}]"
+Q3 Overall CTR,"
+WITH clicks AS (
+    SELECT COUNT(*) AS total_clicks
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+),
+impressions AS (
+    SELECT SUM(impressions) AS total_impressions
+    FROM fact_ad_impressions
+    WHERE is_in_campaign_window = TRUE
+)
+SELECT
+    total_clicks,
+    total_impressions,
+    ROUND(
+        total_clicks * 100.0 / NULLIF(total_impressions, 0),
+        4
+    ) AS ctr_percent
+FROM clicks, impressions;
+","[{""total_clicks"":804508,""total_impressions"":35075238.0,""ctr_percent"":2.2937}]"
+Q4 Click to Order Conversion,"
+WITH eligible_clicks AS (
+    SELECT *
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+      AND customer_id IS NOT NULL
+),
+attribution_candidates AS (
+    SELECT
+        o.order_id,
+        o.restaurant_id,
+        o.customer_id,
+        o.order_ts,
+        o.gmv_net_inr,
+        c.click_id,
+        c.campaign_id,
+        c.click_ts,
+        ROW_NUMBER() OVER (
+            PARTITION BY o.order_id
+            ORDER BY c.click_ts DESC
+        ) AS rn
+    FROM fact_orders o
+    JOIN eligible_clicks c
+      ON o.customer_id = c.customer_id
+     AND o.restaurant_id = c.restaurant_id
+     AND c.click_ts <= o.order_ts
+     AND o.order_ts <= c.click_ts + INTERVAL 24 HOUR
+    WHERE o.status = 'delivered'
+),
+attributed_orders AS (
+    SELECT *
+    FROM attribution_candidates
+    WHERE rn = 1
+)
+
+SELECT
+    COUNT(*) AS attributed_orders,
+    (
+        SELECT COUNT(*)
+        FROM fact_ad_clicks
+        WHERE is_in_campaign_window = TRUE
+    ) AS eligible_clicks,
+    ROUND(
+        COUNT(*) * 100.0 /
+        NULLIF((
+            SELECT COUNT(*)
+            FROM fact_ad_clicks
+            WHERE is_in_campaign_window = TRUE
+        ), 0),
+        4
+    ) AS conversion_rate_percent
+FROM attributed_orders;
+","[{""attributed_orders"":42014,""eligible_clicks"":804508,""conversion_rate_percent"":5.2223}]"
+Q5 Total Ad Spend,"
+SELECT
+    ROUND(SUM(cost_inr), 2) AS total_recorded_spend_inr,
+    ROUND(
+        SUM(CASE
+            WHEN is_in_campaign_window THEN cost_inr
+            ELSE 0
+        END), 2
+    ) AS campaign_window_spend_inr
+FROM fact_ad_clicks;
+","[{""total_recorded_spend_inr"":7774394.0199999996,""campaign_window_spend_inr"":7770833.4800000004}]"
+Q6 Sales ROAS,"
+WITH eligible_clicks AS (
+    SELECT *
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+      AND customer_id IS NOT NULL
+),
+attribution_candidates AS (
+    SELECT
+        o.order_id,
+        o.restaurant_id,
+        o.customer_id,
+        o.order_ts,
+        o.gmv_net_inr,
+        c.click_id,
+        c.campaign_id,
+        c.click_ts,
+        ROW_NUMBER() OVER (
+            PARTITION BY o.order_id
+            ORDER BY c.click_ts DESC
+        ) AS rn
+    FROM fact_orders o
+    JOIN eligible_clicks c
+      ON o.customer_id = c.customer_id
+     AND o.restaurant_id = c.restaurant_id
+     AND c.click_ts <= o.order_ts
+     AND o.order_ts <= c.click_ts + INTERVAL 24 HOUR
+    WHERE o.status = 'delivered'
+),
+attributed_orders AS (
+    SELECT *
+    FROM attribution_candidates
+    WHERE rn = 1
+)
+
+, revenue AS (
+    SELECT SUM(gmv_net_inr) AS attributed_revenue
+    FROM attributed_orders
+),
+spend AS (
+    SELECT
+        SUM(cost_inr) AS recorded_spend,
+        SUM(CASE
+            WHEN is_in_campaign_window THEN cost_inr
+            ELSE 0
+        END) AS campaign_window_spend
+    FROM fact_ad_clicks
+)
+SELECT
+    ROUND(attributed_revenue, 2) AS attributed_revenue_inr,
+    ROUND(recorded_spend, 2) AS recorded_spend_inr,
+    ROUND(campaign_window_spend, 2) AS campaign_window_spend_inr,
+    ROUND(
+        attributed_revenue / NULLIF(recorded_spend, 0), 4
+    ) AS sales_roas,
+    ROUND(
+        attributed_revenue / NULLIF(campaign_window_spend, 0), 4
+    ) AS campaign_window_roas
+FROM revenue, spend;
+","[{""attributed_revenue_inr"":23396568.0,""recorded_spend_inr"":7774394.0199999996,""campaign_window_spend_inr"":7770833.4800000004,""sales_roas"":3.0094,""campaign_window_roas"":3.0108}]"
+Q7 City CTR,"
+WITH click_counts AS (
+    SELECT city, COUNT(*) AS clicks
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+    GROUP BY city
+),
+impression_counts AS (
+    SELECT city, SUM(impressions) AS impressions
+    FROM fact_ad_impressions
+    WHERE is_in_campaign_window = TRUE
+    GROUP BY city
+)
+SELECT
+    c.city,
+    c.clicks,
+    i.impressions,
+    ROUND(c.clicks * 100.0 / NULLIF(i.impressions, 0), 4)
+        AS ctr_percent
+FROM click_counts c
+JOIN impression_counts i USING (city)
+ORDER BY ctr_percent DESC;
+","[{""city"":""Ahmedabad"",""clicks"":73874,""impressions"":2219772.0,""ctr_percent"":3.328},{""city"":""Mumbai"",""clicks"":73773,""impressions"":2632447.0,""ctr_percent"":2.8024},{""city"":""Chennai"",""clicks"":118847,""impressions"":4366092.0,""ctr_percent"":2.722},{""city"":""Kolkata"",""clicks"":62852,""impressions"":2383042.0,""ctr_percent"":2.6375},{""city"":""Hyderabad"",""clicks"":110381,""impressions"":4856349.0,""ctr_percent"":2.2729},{""city"":""Jaipur"",""clicks"":81360,""impressions"":3610625.0,""ctr_percent"":2.2533},{""city"":""Pune"",""clicks"":103368,""impressions"":5288011.0,""ctr_percent"":1.9548},{""city"":""Bengaluru"",""clicks"":112837,""impressions"":6034239.0,""ctr_percent"":1.8699},{""city"":""Delhi"",""clicks"":67216,""impressions"":3684661.0,""ctr_percent"":1.8242}]"
+Q8 Cuisine Conversion,"
+WITH eligible_clicks AS (
+    SELECT *
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+      AND customer_id IS NOT NULL
+),
+attribution_candidates AS (
+    SELECT
+        o.order_id,
+        o.restaurant_id,
+        o.customer_id,
+        o.order_ts,
+        o.gmv_net_inr,
+        c.click_id,
+        c.campaign_id,
+        c.click_ts,
+        ROW_NUMBER() OVER (
+            PARTITION BY o.order_id
+            ORDER BY c.click_ts DESC
+        ) AS rn
+    FROM fact_orders o
+    JOIN eligible_clicks c
+      ON o.customer_id = c.customer_id
+     AND o.restaurant_id = c.restaurant_id
+     AND c.click_ts <= o.order_ts
+     AND o.order_ts <= c.click_ts + INTERVAL 24 HOUR
+    WHERE o.status = 'delivered'
+),
+attributed_orders AS (
+    SELECT *
+    FROM attribution_candidates
+    WHERE rn = 1
+)
+
+SELECT
+    r.cuisine,
+    COUNT(*) AS attributed_orders,
+    (
+        SELECT COUNT(*)
+        FROM fact_ad_clicks c
+        JOIN dim_restaurant dr
+          ON c.restaurant_id = dr.restaurant_id
+        WHERE c.is_in_campaign_window = TRUE
+          AND dr.cuisine = r.cuisine
+    ) AS eligible_clicks,
+    ROUND(
+        COUNT(*) * 100.0 /
+        NULLIF((
+            SELECT COUNT(*)
+            FROM fact_ad_clicks c
+            JOIN dim_restaurant dr
+              ON c.restaurant_id = dr.restaurant_id
+            WHERE c.is_in_campaign_window = TRUE
+              AND dr.cuisine = r.cuisine
+        ), 0),
+        4
+    ) AS conversion_rate_percent
+FROM attributed_orders a
+JOIN dim_restaurant r
+  ON a.restaurant_id = r.restaurant_id
+GROUP BY r.cuisine
+ORDER BY conversion_rate_percent DESC;
+","[{""cuisine"":""Pizza"",""attributed_orders"":6327,""eligible_clicks"":106470,""conversion_rate_percent"":5.9425},{""cuisine"":""Street Food"",""attributed_orders"":6089,""eligible_clicks"":106354,""conversion_rate_percent"":5.7252},{""cuisine"":""Chinese"",""attributed_orders"":4744,""eligible_clicks"":89521,""conversion_rate_percent"":5.2993},{""cuisine"":""Healthy"",""attributed_orders"":5648,""eligible_clicks"":108343,""conversion_rate_percent"":5.2131},{""cuisine"":""South Indian"",""attributed_orders"":3979,""eligible_clicks"":76566,""conversion_rate_percent"":5.1968},{""cuisine"":""Desserts"",""attributed_orders"":4939,""eligible_clicks"":98307,""conversion_rate_percent"":5.0241},{""cuisine"":""North Indian"",""attributed_orders"":5512,""eligible_clicks"":113846,""conversion_rate_percent"":4.8416},{""cuisine"":""Biryani"",""attributed_orders"":4776,""eligible_clicks"":105101,""conversion_rate_percent"":4.5442}]"
+Q9 AOV Before and After Launch,"
+WITH boost_restaurants AS (
+    SELECT DISTINCT
+        r.restaurant_id,
+        r.city,
+        CASE
+            WHEN r.city IN ('Bengaluru', 'Hyderabad', 'Pune', 'Chennai')
+                THEN DATE '2026-06-01'
+            ELSE DATE '2026-07-27'
+        END AS launch_date
+    FROM dim_restaurant r
+    JOIN dim_campaign c
+      ON r.restaurant_id = c.restaurant_id
+),
+classified_orders AS (
+    SELECT
+        o.order_id,
+        o.gmv_net_inr,
+        CASE
+            WHEN o.order_date < b.launch_date THEN 'Before launch'
+            ELSE 'After launch'
+        END AS period
+    FROM fact_orders o
+    JOIN boost_restaurants b
+      ON o.restaurant_id = b.restaurant_id
+    WHERE o.status = 'delivered'
+)
+SELECT
+    period,
+    COUNT(*) AS delivered_orders,
+    ROUND(AVG(gmv_net_inr), 2) AS average_order_value_inr
+FROM classified_orders
+GROUP BY period
+ORDER BY period;
+","[{""period"":""After launch"",""delivered_orders"":182889,""average_order_value_inr"":554.38},{""period"":""Before launch"",""delivered_orders"":160021,""average_order_value_inr"":565.24}]"
+Q10 Kolkata Lowest GMV Week,"
+WITH weekly AS (
+    SELECT
+        1 + CAST(
+            FLOOR(
+                DATE_DIFF(
+                    'day',
+                    DATE '2026-04-06',
+                    order_date
+                ) / 7
+            ) AS INTEGER
+        ) AS reporting_week,
+        SUM(gmv_net_inr) AS weekly_gmv
+    FROM fact_orders
+    WHERE city = 'Kolkata'
+      AND status = 'delivered'
+    GROUP BY reporting_week
+),
+ranked AS (
+    SELECT
+        reporting_week,
+        weekly_gmv,
+        LAG(weekly_gmv) OVER (
+            ORDER BY reporting_week
+        ) AS previous_week_gmv
+    FROM weekly
+)
+SELECT
+    reporting_week,
+    ROUND(weekly_gmv, 2) AS weekly_gmv_inr,
+    ROUND(previous_week_gmv, 2) AS previous_week_gmv_inr,
+    ROUND(previous_week_gmv - weekly_gmv, 2) AS fall_inr,
+    ROUND(
+        (previous_week_gmv - weekly_gmv) * 100.0 /
+        NULLIF(previous_week_gmv, 0),
+        2
+    ) AS fall_percent
+FROM ranked
+ORDER BY weekly_gmv ASC
+LIMIT 1;
+","[{""reporting_week"":21,""weekly_gmv_inr"":1448970.0,""previous_week_gmv_inr"":1830667.0,""fall_inr"":381697.0,""fall_percent"":20.85}]"
+Q11 Order Status Shares,"
+SELECT
+    status,
+    COUNT(*) AS order_count,
+    ROUND(
+        COUNT(*) * 100.0 / SUM(COUNT(*)) OVER (),
+        4
+    ) AS share_percent
+FROM fact_orders
+GROUP BY status
+ORDER BY order_count DESC;
+","[{""status"":""delivered"",""order_count"":766975,""share_percent"":94.4626},{""status"":""cancelled"",""order_count"":32060,""share_percent"":3.9486},{""status"":""payment_failed"",""order_count"":12900,""share_percent"":1.5888}]"
+Q12 Highest Spending Restaurant,"
+SELECT
+    r.restaurant_id,
+    r.restaurant_name,
+    r.city,
+    ROUND(SUM(c.cost_inr), 2) AS total_spend_inr
+FROM fact_ad_clicks c
+JOIN dim_restaurant r
+  ON c.restaurant_id = r.restaurant_id
+WHERE c.is_in_campaign_window = TRUE
+GROUP BY r.restaurant_id, r.restaurant_name, r.city
+ORDER BY total_spend_inr DESC
+LIMIT 1;
+","[{""restaurant_id"":""RCHE093"",""restaurant_name"":""Che Street Food Kitchen 93"",""city"":""Chennai"",""total_spend_inr"":40734.36}]"
+Q13 Top 10 Percent Advertiser Spend,"
+WITH advertiser_spend AS (
+    SELECT
+        restaurant_id,
+        SUM(cost_inr) AS spend
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+    GROUP BY restaurant_id
+),
+ranked AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (ORDER BY spend DESC) AS rn,
+        COUNT(*) OVER () AS advertiser_count
+    FROM advertiser_spend
+),
+top_advertisers AS (
+    SELECT *
+    FROM ranked
+    WHERE rn <= CEIL(advertiser_count * 0.10)
+)
+SELECT
+    COUNT(*) AS top_10_percent_advertiser_count,
+    ROUND(SUM(spend), 2) AS top_advertiser_spend_inr,
+    ROUND(
+        SUM(spend) * 100.0 /
+        NULLIF((SELECT SUM(spend) FROM advertiser_spend), 0),
+        4
+    ) AS share_of_total_spend_percent
+FROM top_advertisers;
+","[{""top_10_percent_advertiser_count"":42,""top_advertiser_spend_inr"":1496564.74,""share_of_total_spend_percent"":19.2587}]"
+Q14 Week 21 vs Week 20 GMV,"
+WITH weekly AS (
+    SELECT
+        1 + CAST(
+            FLOOR(
+                DATE_DIFF(
+                    'day',
+                    DATE '2026-04-06',
+                    order_date
+                ) / 7
+            ) AS INTEGER
+        ) AS reporting_week,
+        SUM(gmv_net_inr) AS weekly_gmv
+    FROM fact_orders
+    WHERE status = 'delivered'
+    GROUP BY reporting_week
+),
+comparison AS (
+    SELECT
+        MAX(CASE WHEN reporting_week = 20
+            THEN weekly_gmv END) AS week_20_gmv,
+        MAX(CASE WHEN reporting_week = 21
+            THEN weekly_gmv END) AS week_21_gmv
+    FROM weekly
+)
+SELECT
+    ROUND(week_20_gmv, 2) AS week_20_gmv_inr,
+    ROUND(week_21_gmv, 2) AS week_21_gmv_inr,
+    ROUND(week_21_gmv - week_20_gmv, 2) AS change_inr,
+    ROUND(
+        (week_21_gmv - week_20_gmv) * 100.0 /
+        NULLIF(week_20_gmv, 0),
+        4
+    ) AS change_percent
+FROM comparison;
+","[{""week_20_gmv_inr"":16677289.0,""week_21_gmv_inr"":16777403.0,""change_inr"":100114.0,""change_percent"":0.6003}]"
+Q15 Distinct Attributed Customers,"
+WITH eligible_clicks AS (
+    SELECT *
+    FROM fact_ad_clicks
+    WHERE is_in_campaign_window = TRUE
+      AND customer_id IS NOT NULL
+),
+attribution_candidates AS (
+    SELECT
+        o.order_id,
+        o.restaurant_id,
+        o.customer_id,
+        o.order_ts,
+        o.gmv_net_inr,
+        c.click_id,
+        c.campaign_id,
+        c.click_ts,
+        ROW_NUMBER() OVER (
+            PARTITION BY o.order_id
+            ORDER BY c.click_ts DESC
+        ) AS rn
+    FROM fact_orders o
+    JOIN eligible_clicks c
+      ON o.customer_id = c.customer_id
+     AND o.restaurant_id = c.restaurant_id
+     AND c.click_ts <= o.order_ts
+     AND o.order_ts <= c.click_ts + INTERVAL 24 HOUR
+    WHERE o.status = 'delivered'
+),
+attributed_orders AS (
+    SELECT *
+    FROM attribution_candidates
+    WHERE rn = 1
+)
+
+SELECT
+    COUNT(DISTINCT customer_id) AS distinct_attributed_customers
+FROM attributed_orders;
+","[{""distinct_attributed_customers"":34360}]"

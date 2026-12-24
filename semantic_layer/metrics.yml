@@ -1,0 +1,85 @@
+
+database: tomato_ads.duckdb
+
+tables:
+  orders: fact_orders
+  clicks: fact_ad_clicks
+  impressions: fact_ad_impressions
+  restaurants: dim_restaurant
+  campaigns: dim_campaign
+  sessions: fact_sessions
+
+metrics:
+  total_gmv:
+    description: Total net GMV from delivered orders.
+    table: fact_orders
+    expression: "SUM(gmv_net_inr)"
+    filters:
+      - "status = 'delivered'"
+
+  ad_spend:
+    description: Total cost of eligible Boost clicks.
+    table: fact_ad_clicks
+    expression: "SUM(cost_inr)"
+    filters:
+      - "is_in_campaign_window = TRUE"
+
+  clicks:
+    description: Number of eligible Boost clicks.
+    table: fact_ad_clicks
+    expression: "COUNT(*)"
+    filters:
+      - "is_in_campaign_window = TRUE"
+
+  impressions:
+    description: Total eligible ad impressions.
+    table: fact_ad_impressions
+    expression: "SUM(impressions)"
+    filters:
+      - "is_in_campaign_window = TRUE"
+
+  ctr:
+    description: Click-through rate.
+    formula: "clicks / impressions"
+    unit: percentage
+
+  attributed_orders:
+    description: Delivered orders attributed to the latest eligible same-customer, same-restaurant click within 24 hours.
+    table: fact_orders
+    attribution_window_hours: 24
+
+  attributed_gmv:
+    description: Net GMV from attributed delivered orders.
+    table: fact_orders
+    attribution_window_hours: 24
+
+  attributed_roas:
+    description: Attributed GMV divided by eligible ad spend.
+    formula: "attributed_gmv / ad_spend"
+    unit: multiple
+
+  conversion_rate:
+    description: Attributed delivered orders divided by eligible clicks.
+    formula: "attributed_orders / clicks"
+    unit: percentage
+
+definitions:
+  gmv:
+    revenue_basis: net_item_value
+    includes_delivery_fee: false
+    includes_cancelled_orders: false
+
+  attribution:
+    method: latest_click
+    matching_keys:
+      - customer_id
+      - restaurant_id
+    window_hours: 24
+    order_status: delivered
+    null_customer_ids: excluded
+
+  reporting_week:
+    definition: Monday_to_Sunday
+    week_1_start: "2026-04-06"
+
+  read_only: true
