@@ -29,7 +29,9 @@ DB_PATH = "tomato_ads.duckdb"
 @st.cache_resource
 def get_connection():
     return duckdb.connect(DB_PATH, read_only=True)
+from scripts.prepare_deployment import prepare_database
 
+prepare_database()
 
 con = get_connection()
 
