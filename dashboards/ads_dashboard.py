@@ -5,7 +5,11 @@ import pandas as pd
 import plotly.express as px
 
 from datetime import date
+import sys
+from pathlib import Path
 
+ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR))
 # ==========================================================
 # 1. PAGE CONFIGURATION
 # ==========================================================
